@@ -24,8 +24,8 @@ public partial class Form1 : Form, IMessageFilter
         get => currentDocument.Bitmap;
         set => currentDocument.Bitmap = value;
     }
-    private Stack<DrawingState> undoStack => currentDocument.UndoStack;
-    private Stack<DrawingState> redoStack => currentDocument.RedoStack;
+    private Stack<Bitmap> undoStack => currentDocument.UndoStack;
+    private Stack<Bitmap> redoStack => currentDocument.RedoStack;
     private readonly Dictionary<ToolType, ToolStripButton> toolButtons = new();
     private ToolType currentTool = ToolType.Pencil;
     private Color currentColor = Color.Black;
@@ -174,7 +174,7 @@ public partial class Form1 : Form, IMessageFilter
     {
         currentDocument = document;
         wheelRemainder = 0;
-        canvasPictureBox.Image = null;
+        canvasPictureBox.Image = canvasBitmap;
         UpdateCanvasLayout();
         foreach (var pair in documentTabs)
             pair.Value.Checked = pair.Key == document;
@@ -183,8 +183,6 @@ public partial class Form1 : Form, IMessageFilter
         UpdateDocumentTitle();
         UpdateHistoryButtons();
         UpdateSelectionButtons();
-        UpdateLayersMenu();
-        UpdateStatus();
     }
 
     public bool PreFilterMessage(ref Message message)
@@ -305,13 +303,7 @@ public partial class Form1 : Form, IMessageFilter
     {
         if (!documents.Contains(document)) return;
         if (document == currentDocument) FinishDrawing();
-        if (!AddDocument((Bitmap)document.Layers[0].Bitmap.Clone(), isCopy: true)) return;
-        currentDocument.Layers[0].Name = document.Layers[0].Name;
-        for (int i = 1; i < document.Layers.Count; i++)
-            currentDocument.Layers.Add(document.Layers[i].Clone());
-        currentDocument.ActiveLayerIndex = Math.Clamp(document.ActiveLayerIndex, 0, currentDocument.Layers.Count - 1);
-        UpdateLayersMenu();
-        canvasPictureBox.Invalidate();
+        AddDocument((Bitmap)document.Bitmap.Clone(), isCopy: true);
     }
 
     private bool CloseDocument(DrawingDocument document)
@@ -383,7 +375,7 @@ public partial class Form1 : Form, IMessageFilter
         ActiveControl = null;
         if (!currentDocument.Selection.IsEmpty)
         {
-            if (tool == ToolType.Eraser) PaintSelection(EraserColor);
+            if (tool == ToolType.Eraser) PaintSelection(Color.White);
             else if (tool == ToolType.Fill) PaintSelection(currentColor);
             else if (tool is not (ToolType.Selection or ToolType.Lasso)) ClearSelection();
         }
@@ -548,7 +540,7 @@ public partial class Form1 : Form, IMessageFilter
     private void UpdateStatus()
     {
         toolStatusLabel.Text = pastedBitmap != null ? "Вставка: перетащите, Enter — применить, Esc — отменить"
-            : inlineTextEditor == null ? $"Инструмент: {(currentTool == ToolType.Mouse ? "Мышь" : currentTool == ToolType.Eyedropper ? "Пипетка" : currentTool == ToolType.Lasso ? "Лассо" : currentTool)} | Слой: {currentDocument.Layers[currentDocument.ActiveLayerIndex].Name}"
+            : inlineTextEditor == null ? $"Инструмент: {(currentTool == ToolType.Mouse ? "Мышь" : currentTool == ToolType.Eyedropper ? "Пипетка" : currentTool == ToolType.Lasso ? "Лассо" : currentTool)}"
             : "Текст: Ctrl+Enter — применить, Esc — отменить";
         Color statusColor = currentTool == ToolType.Text ? textColor : currentColor;
         colorStatusLabel.Text = $"Цвет: #{statusColor.R:X2}{statusColor.G:X2}{statusColor.B:X2}";
@@ -565,19 +557,12 @@ public partial class Form1 : Form, IMessageFilter
 
     private Pen CreateDrawingPen()
     {
-        return new Pen(currentTool == ToolType.Eraser ? EraserColor : currentColor, brushWidth)
+        return new Pen(currentTool == ToolType.Eraser ? Color.White : currentColor, brushWidth)
         {
             StartCap = LineCap.Round,
             EndCap = LineCap.Round,
             LineJoin = LineJoin.Round
         };
-    }
-
-    private static Color EraserColor => Color.Transparent;
-
-    private void ConfigureEraseMode(Graphics graphics, Color color)
-    {
-        if (color.A == 0) graphics.CompositingMode = CompositingMode.SourceCopy;
     }
 
     private Point ClampPoint(Point point) => new(
@@ -630,8 +615,7 @@ public partial class Form1 : Form, IMessageFilter
         startPoint = lastPoint = ClampPoint(ToCanvasPoint(e.Location));
         if (currentTool == ToolType.Eyedropper)
         {
-            using Bitmap composite = RenderLayers(currentDocument);
-            currentColor = composite.GetPixel(startPoint.X, startPoint.Y);
+            currentColor = canvasBitmap.GetPixel(startPoint.X, startPoint.Y);
             SelectTool(ToolType.Pencil);
             return;
         }
@@ -643,7 +627,7 @@ public partial class Form1 : Form, IMessageFilter
         }
         if (currentTool == ToolType.Eraser && !currentDocument.Selection.IsEmpty)
         {
-            PaintSelection(EraserColor);
+            PaintSelection(Color.White);
             return;
         }
         if (currentTool is ToolType.Selection or ToolType.Lasso && IsPointInSelection(startPoint))
@@ -682,9 +666,7 @@ public partial class Form1 : Form, IMessageFilter
             // A dot also makes a single click a valid drawing action.
             using Graphics graphics = Graphics.FromImage(canvasBitmap);
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            Color color = currentTool == ToolType.Eraser ? EraserColor : currentColor;
-            ConfigureEraseMode(graphics, color);
-            using Brush brush = new SolidBrush(color);
+            using Brush brush = new SolidBrush(currentTool == ToolType.Eraser ? Color.White : currentColor);
             graphics.FillEllipse(brush, startPoint.X - brushWidth / 2f,
                 startPoint.Y - brushWidth / 2f, brushWidth, brushWidth);
             canvasPictureBox.Invalidate();
@@ -738,7 +720,6 @@ public partial class Form1 : Form, IMessageFilter
         {
             using Graphics graphics = Graphics.FromImage(canvasBitmap);
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            if (currentTool == ToolType.Eraser) ConfigureEraseMode(graphics, EraserColor);
             using Pen pen = CreateDrawingPen();
             graphics.DrawLine(pen, lastPoint, point);
         }
@@ -783,16 +764,14 @@ public partial class Form1 : Form, IMessageFilter
             {
                 SaveUndoState();
                 using Graphics graphics = Graphics.FromImage(canvasBitmap);
-                ConfigureEraseMode(graphics, EraserColor);
-                using Brush eraseBrush = new SolidBrush(EraserColor);
                 if (currentDocument.SelectionPath != null)
                 {
-                    graphics.FillPath(eraseBrush, currentDocument.SelectionPath);
+                    graphics.FillPath(Brushes.White, currentDocument.SelectionPath);
                     using Matrix matrix = new();
                     matrix.Translate(moveDestination.X - moveSource.X, moveDestination.Y - moveSource.Y);
                     currentDocument.SelectionPath.Transform(matrix);
                 }
-                else graphics.FillRectangle(eraseBrush, moveSource);
+                else graphics.FillRectangle(Brushes.White, moveSource);
                 graphics.DrawImageUnscaled(movingBitmap, moveDestination.Location);
             }
             currentDocument.Selection = moveDestination;
@@ -835,8 +814,6 @@ public partial class Form1 : Form, IMessageFilter
         try
         {
             e.Graphics.ScaleTransform(ZoomFactor, ZoomFactor);
-            foreach (CanvasLayer layer in currentDocument.Layers)
-                e.Graphics.DrawImageUnscaled(layer.Bitmap, Point.Empty);
             DrawCanvasPreview(e.Graphics);
             DrawBrushPreview(e.Graphics);
         }
@@ -1093,7 +1070,6 @@ public partial class Form1 : Form, IMessageFilter
         if (currentDocument.Selection.IsEmpty) return;
         SaveUndoState();
         using Graphics graphics = Graphics.FromImage(canvasBitmap);
-        ConfigureEraseMode(graphics, color);
         using Brush brush = new SolidBrush(color);
         if (currentDocument.SelectionPath != null) graphics.FillPath(brush, currentDocument.SelectionPath);
         else graphics.FillRectangle(brush, currentDocument.Selection);
@@ -1103,7 +1079,7 @@ public partial class Form1 : Form, IMessageFilter
     private void EraseSelection_Click(object? sender, EventArgs e)
     {
         FinishDrawing();
-        PaintSelection(EraserColor);
+        PaintSelection(Color.White);
     }
 
     private void DrawShape(Graphics graphics, Point first, Point second)
@@ -1224,19 +1200,18 @@ public partial class Form1 : Form, IMessageFilter
         canvasPictureBox.Invalidate();
     }
 
-    private static void DisposeHistory(Stack<DrawingState> history)
+    private static void DisposeHistory(Stack<Bitmap> history)
     {
         while (history.Count > 0) history.Pop().Dispose();
     }
 
-    private static void PushHistory(Stack<DrawingState> history, Stack<long> versions,
-        DrawingState state, long version)
+    private static void PushHistory(Stack<Bitmap> history, Stack<long> versions, Bitmap bitmap, long version)
     {
-        history.Push(state);
+        history.Push(bitmap);
         versions.Push(version);
         if (history.Count <= HistoryLimit) return;
         // Stack.ToArray returns the newest state first. Remove only the oldest.
-        DrawingState[] states = history.ToArray();
+        Bitmap[] states = history.ToArray();
         long[] stateVersions = versions.ToArray();
         states[^1].Dispose();
         history.Clear();
@@ -1250,8 +1225,7 @@ public partial class Form1 : Form, IMessageFilter
 
     private void SaveUndoState()
     {
-        PushHistory(undoStack, currentDocument.UndoVersions,
-            currentDocument.CaptureState(), currentDocument.CurrentVersion);
+        PushHistory(undoStack, currentDocument.UndoVersions, (Bitmap)canvasBitmap.Clone(), currentDocument.CurrentVersion);
         DisposeHistory(redoStack);
         currentDocument.RedoVersions.Clear();
         currentDocument.CurrentVersion = ++currentDocument.LastVersion;
@@ -1264,7 +1238,7 @@ public partial class Form1 : Form, IMessageFilter
         Bitmap previous = canvasBitmap;
         canvasBitmap = bitmap;
         ClearSelection();
-        canvasPictureBox.Image = null;
+        canvasPictureBox.Image = canvasBitmap;
         UpdateCanvasLayout();
         previous.Dispose();
         canvasPictureBox.Invalidate();
@@ -1301,16 +1275,8 @@ public partial class Form1 : Form, IMessageFilter
         }
         FinishDrawing();
         if (undoStack.Count == 0) return;
-        PushHistory(redoStack, currentDocument.RedoVersions,
-            currentDocument.CaptureState(), currentDocument.CurrentVersion);
-        DrawingState state = undoStack.Pop();
-        currentDocument.RestoreState(state);
-        state.Dispose();
-        ClearSelection();
-        UpdateCanvasLayout();
-        UpdateLayersMenu();
-        UpdateStatus();
-        canvasPictureBox.Invalidate();
+        PushHistory(redoStack, currentDocument.RedoVersions, (Bitmap)canvasBitmap.Clone(), currentDocument.CurrentVersion);
+        ReplaceCanvas(undoStack.Pop());
         currentDocument.CurrentVersion = currentDocument.UndoVersions.Pop();
         UpdateDocumentTitle();
         UpdateHistoryButtons();
@@ -1321,16 +1287,8 @@ public partial class Form1 : Form, IMessageFilter
         FinishPaste(false);
         FinishDrawing();
         if (redoStack.Count == 0) return;
-        PushHistory(undoStack, currentDocument.UndoVersions,
-            currentDocument.CaptureState(), currentDocument.CurrentVersion);
-        DrawingState state = redoStack.Pop();
-        currentDocument.RestoreState(state);
-        state.Dispose();
-        ClearSelection();
-        UpdateCanvasLayout();
-        UpdateLayersMenu();
-        UpdateStatus();
-        canvasPictureBox.Invalidate();
+        PushHistory(undoStack, currentDocument.UndoVersions, (Bitmap)canvasBitmap.Clone(), currentDocument.CurrentVersion);
+        ReplaceCanvas(redoStack.Pop());
         currentDocument.CurrentVersion = currentDocument.RedoVersions.Pop();
         UpdateDocumentTitle();
         UpdateHistoryButtons();
@@ -1373,24 +1331,27 @@ public partial class Form1 : Form, IMessageFilter
         FinishDrawing();
         Size size = newSettings.CanvasWidth == 0 ? GetWindowCanvasSize()
             : new Size(newSettings.CanvasWidth, newSettings.CanvasHeight);
-        if (canvasBitmap.Size != size)
+        Bitmap? resized = null;
+        try
         {
-            SaveUndoState();
-            foreach (CanvasLayer layer in currentDocument.Layers)
+            if (canvasBitmap.Size != size)
             {
-                Bitmap resized = new(size.Width, size.Height, PixelFormat.Format32bppArgb);
+                resized = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppArgb);
                 using Graphics graphics = Graphics.FromImage(resized);
-                graphics.DrawImageUnscaled(layer.Bitmap, Point.Empty);
-                layer.Bitmap.Dispose();
-                layer.Bitmap = resized;
+                graphics.Clear(Color.White);
+                graphics.DrawImageUnscaled(canvasBitmap, Point.Empty);
             }
-            ClearSelection();
-            UpdateCanvasLayout();
-            canvasPictureBox.Invalidate();
+            Directory.CreateDirectory(newSettings.SaveFolder);
+            newSettings.Save();
+            if (resized != null)
+            {
+                SaveUndoState();
+                ReplaceCanvas(resized);
+                resized = null;
+            }
+            settings = newSettings;
         }
-        Directory.CreateDirectory(newSettings.SaveFolder);
-        newSettings.Save();
-        settings = newSettings;
+        finally { resized?.Dispose(); }
     }
 
     private void Clear_Click(object? sender, EventArgs e)
@@ -1401,7 +1362,7 @@ public partial class Form1 : Form, IMessageFilter
         SaveUndoState();
         ClearSelection();
         using Graphics graphics = Graphics.FromImage(canvasBitmap);
-        graphics.Clear(Color.Transparent);
+        graphics.Clear(Color.White);
         canvasPictureBox.Invalidate();
     }
 
@@ -1504,8 +1465,7 @@ public partial class Form1 : Form, IMessageFilter
                 ".png" => ImageFormat.Png,
                 _ => throw new InvalidOperationException("Выберите расширение PNG, JPG или BMP.")
             };
-            using Bitmap image = RenderLayers(document);
-            image.Save(filePath, format);
+            document.Bitmap.Save(filePath, format);
             document.FilePath = filePath;
             document.SavedVersion = document.CurrentVersion;
             UpdateDocumentTitle();

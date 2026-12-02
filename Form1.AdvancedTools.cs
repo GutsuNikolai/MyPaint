@@ -47,24 +47,16 @@ public partial class Form1
         FinishDrawing();
         if (currentDocument.Selection.IsEmpty) return;
         Rectangle bounds = currentDocument.Selection;
-        SaveUndoState();
-        List<CanvasLayer> croppedLayers = new();
-        foreach (CanvasLayer layer in currentDocument.Layers)
+        Bitmap cropped = new(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb);
+        using (Graphics graphics = Graphics.FromImage(cropped))
         {
-            Bitmap cropped = new(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb);
-            using Graphics graphics = Graphics.FromImage(cropped);
+            graphics.Clear(Color.White);
             graphics.TranslateTransform(-bounds.X, -bounds.Y);
             if (currentDocument.SelectionPath != null) graphics.SetClip(currentDocument.SelectionPath);
-            graphics.DrawImageUnscaled(layer.Bitmap, Point.Empty);
-            croppedLayers.Add(new CanvasLayer(layer.Name, cropped));
+            graphics.DrawImageUnscaled(canvasBitmap, Point.Empty);
         }
-        foreach (CanvasLayer layer in currentDocument.Layers) layer.Dispose();
-        currentDocument.Layers.Clear();
-        currentDocument.Layers.AddRange(croppedLayers);
-        ClearSelection();
-        UpdateCanvasLayout();
-        UpdateLayersMenu();
-        canvasPictureBox.Invalidate();
+        SaveUndoState();
+        ReplaceCanvas(cropped);
     }
 
     private void DrawBrushPreview(Graphics graphics)
