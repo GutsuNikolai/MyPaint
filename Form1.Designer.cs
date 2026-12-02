@@ -12,8 +12,11 @@ partial class Form1
     private ToolStripMenuItem gridMenuItem = null!;
     private ColorSampleButton colorButton = null!;
     private ColorSampleButton secondaryColorButton = null!;
+    private ColorSampleButton canvasColorToSecondaryButton = null!;
     private ComboBox outlineModeComboBox = null!;
     private ComboBox fillModeComboBox = null!;
+    private NumericUpDown outlineWidthInput = null!;
+    private NumericUpDown shapeOpacityInput = null!;
     private FlowLayoutPanel palettePanel = null!;
     private ToolStripButton undoButton = null!;
     private ToolStripButton redoButton = null!;
@@ -26,10 +29,15 @@ partial class Form1
     private ToolStripMenuItem copyImageMenuItem = null!;
     private ToolStripMenuItem cutImageMenuItem = null!;
     private Label widthLabel = null!;
+    private Label brushWidthCaption = null!;
     private NumericUpDown widthInput = null!;
     private TrackBar widthSlider = null!;
     private Label textFontSizeLabel = null!;
     private NumericUpDown textFontSizeInput = null!;
+    private Label outlineWidthLabel = null!;
+    private Label shapeOpacityLabel = null!;
+    private FlowLayoutPanel brushOptionsPanel = null!;
+    private FlowLayoutPanel shapeOptionsPanel = null!;
     private TableLayoutPanel textOptionsPanel = null!;
     private TextOptionsForm textOptionsWindow = null!;
     private ComboBox textFontComboBox = null!;
@@ -37,6 +45,10 @@ partial class Form1
     private ComboBox textVerticalComboBox = null!;
     private ColorSampleButton textColorButton = null!;
     private ColorSampleButton textBackgroundButton = null!;
+    private CheckBox textBoldButton = null!;
+    private CheckBox textItalicButton = null!;
+    private CheckBox textUnderlineButton = null!;
+    private CheckBox textStrikeoutButton = null!;
     private readonly List<Image> toolbarImages = new();
     private ToolStripStatusLabel toolStatusLabel = null!;
     private ToolStripStatusLabel colorStatusLabel = null!;
@@ -268,7 +280,7 @@ partial class Form1
             Padding = new Padding(16, 8, 16, 8),
             BackColor = UiTheme.Background
         };
-        Label caption = new() { Text = "Толщина:", AutoSize = true, ForeColor = UiTheme.Muted, Margin = new Padding(0, 9, 8, 0) };
+        brushWidthCaption = new() { Text = "Толщина:", AutoSize = true, ForeColor = UiTheme.Muted, Margin = new Padding(0, 9, 8, 0) };
         widthInput = new()
         {
             Minimum = 1, Maximum = 100, Value = brushWidth, Width = 65,
@@ -299,6 +311,13 @@ partial class Form1
         };
         UiTheme.StyleButton(secondaryColorButton);
         secondaryColorButton.Click += Color_Click;
+        canvasColorToSecondaryButton = new ColorSampleButton
+        {
+            Text = "↙ 2", SampleColor = settings.CanvasColor, Margin = new Padding(6, 0, 0, 0),
+            AccessibleName = "Назначить цвет холста как Color 2"
+        };
+        UiTheme.StyleButton(canvasColorToSecondaryButton);
+        canvasColorToSecondaryButton.Click += (_, _) => UseCanvasColorAsSecondary();
         outlineModeComboBox = new ComboBox
         {
             DropDownStyle = ComboBoxStyle.DropDownList, Width = 92, Margin = new Padding(12, 4, 0, 0)
@@ -313,6 +332,26 @@ partial class Form1
         fillModeComboBox.Items.AddRange(new object[] { "Без заливки", "Заливка" });
         fillModeComboBox.SelectedIndex = 0;
         fillModeComboBox.SelectedIndexChanged += (_, _) => UpdateShapeOptions();
+        outlineWidthInput = new NumericUpDown
+        {
+            Minimum = 1, Maximum = 100, Value = shapeOutlineWidth, Width = 58,
+            Margin = new Padding(8, 6, 0, 0)
+        };
+        outlineWidthInput.ValueChanged += (_, _) =>
+        {
+            shapeOutlineWidth = (int)outlineWidthInput.Value;
+            UpdatePendingShapeOptions();
+        };
+        shapeOpacityInput = new NumericUpDown
+        {
+            Minimum = 0, Maximum = 100, Value = shapeOpacity, Width = 58,
+            Margin = new Padding(8, 6, 0, 0)
+        };
+        shapeOpacityInput.ValueChanged += (_, _) =>
+        {
+            shapeOpacity = (int)shapeOpacityInput.Value;
+            UpdatePendingShapeOptions();
+        };
         palettePanel = new FlowLayoutPanel
         {
             AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
@@ -346,11 +385,11 @@ partial class Form1
         };
         textOptionsPanel = new TableLayoutPanel
         {
-            AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(18), ColumnCount = 2, RowCount = 7
+            AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(18), ColumnCount = 2, RowCount = 8
         };
         textOptionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         textOptionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        for (int i = 0; i < 7; i++) textOptionsPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        for (int i = 0; i < 8; i++) textOptionsPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         textFontComboBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190, DropDownWidth = 270 };
         textFontComboBox.SelectedIndexChanged += (_, _) =>
         {
@@ -363,6 +402,15 @@ partial class Form1
         textColorButton.Click += TextColor_Click;
         textBackgroundButton = CreateTextOptionButton("Фон текста");
         textBackgroundButton.Click += TextBackground_Click;
+        FlowLayoutPanel textStylePanel = new() { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        textBoldButton = CreateTextStyleButton("B", FontStyle.Bold, "Жирный");
+        textItalicButton = CreateTextStyleButton("I", FontStyle.Italic, "Курсив");
+        textUnderlineButton = CreateTextStyleButton("U", FontStyle.Underline, "Подчёркнутый");
+        textStrikeoutButton = CreateTextStyleButton("S", FontStyle.Strikeout, "Зачёркнутый");
+        textStylePanel.Controls.AddRange(new Control[]
+        {
+            textBoldButton, textItalicButton, textUnderlineButton, textStrikeoutButton
+        });
         textHorizontalComboBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130 };
         textHorizontalComboBox.Items.AddRange(new object[] { "Слева", "По центру", "Справа" });
         textHorizontalComboBox.SelectedIndex = 0;
@@ -383,26 +431,44 @@ partial class Form1
         textOptionsPanel.Controls.Add(textFontComboBox, 1, 0);
         textOptionsPanel.Controls.Add(textFontSizeLabel, 0, 1);
         textOptionsPanel.Controls.Add(textFontSizeInput, 1, 1);
+        textOptionsPanel.Controls.Add(new Label { Text = "Начертание:", AutoSize = true, Margin = new Padding(3, 9, 8, 3) }, 0, 2);
+        textOptionsPanel.Controls.Add(textStylePanel, 1, 2);
         textColorButton.Dock = textBackgroundButton.Dock = DockStyle.Fill;
-        textOptionsPanel.Controls.Add(textColorButton, 0, 2);
+        textOptionsPanel.Controls.Add(textColorButton, 0, 3);
         textOptionsPanel.SetColumnSpan(textColorButton, 2);
-        textOptionsPanel.Controls.Add(textBackgroundButton, 0, 3);
+        textOptionsPanel.Controls.Add(textBackgroundButton, 0, 4);
         textOptionsPanel.SetColumnSpan(textBackgroundButton, 2);
-        textOptionsPanel.Controls.Add(new Label { Text = "По ширине:", AutoSize = true, Margin = new Padding(3, 5, 8, 3) }, 0, 4);
-        textOptionsPanel.Controls.Add(textHorizontalComboBox, 1, 4);
-        textOptionsPanel.Controls.Add(new Label { Text = "По высоте:", AutoSize = true, Margin = new Padding(3, 5, 8, 3) }, 0, 5);
-        textOptionsPanel.Controls.Add(textVerticalComboBox, 1, 5);
+        textOptionsPanel.Controls.Add(new Label { Text = "По ширине:", AutoSize = true, Margin = new Padding(3, 5, 8, 3) }, 0, 5);
+        textOptionsPanel.Controls.Add(textHorizontalComboBox, 1, 5);
+        textOptionsPanel.Controls.Add(new Label { Text = "По высоте:", AutoSize = true, Margin = new Padding(3, 5, 8, 3) }, 0, 6);
+        textOptionsPanel.Controls.Add(textVerticalComboBox, 1, 6);
         Label textHint = new()
         {
             Text = "Ctrl+Enter — применить текст\nEsc — отменить ввод", AutoSize = true, Margin = new Padding(3, 14, 3, 3)
         };
-        textOptionsPanel.Controls.Add(textHint, 0, 6);
+        textOptionsPanel.Controls.Add(textHint, 0, 7);
         textOptionsPanel.SetColumnSpan(textHint, 2);
         textOptionsWindow = new TextOptionsForm(textOptionsPanel, ProcessTextOptionsKey);
+        outlineWidthLabel = new Label { Text = "Контур:", AutoSize = true, Margin = new Padding(8, 10, 0, 0) };
+        shapeOpacityLabel = new Label { Text = "Непрозр.:", AutoSize = true, Margin = new Padding(8, 10, 0, 0) };
+        brushOptionsPanel = new FlowLayoutPanel
+        {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty
+        };
+        brushOptionsPanel.Controls.AddRange(new Control[] { brushWidthCaption, widthInput, widthSlider, widthLabel });
+        shapeOptionsPanel = new FlowLayoutPanel
+        {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty
+        };
+        shapeOptionsPanel.Controls.AddRange(new Control[]
+        {
+            outlineWidthLabel, outlineWidthInput, shapeOpacityLabel, shapeOpacityInput
+        });
         widthPanel.Controls.AddRange(new Control[]
         {
-            caption, widthInput, widthSlider, widthLabel, colorButton, secondaryColorButton,
-            palettePanel, outlineModeComboBox, fillModeComboBox
+            brushOptionsPanel, colorButton, secondaryColorButton,
+            canvasColorToSecondaryButton, palettePanel, outlineModeComboBox, fillModeComboBox,
+            shapeOptionsPanel
         });
 
         canvasPanel = new()
@@ -421,7 +487,7 @@ partial class Form1
         canvasPictureBox = new CanvasPictureBox
         {
             Location = Point.Empty, Size = new Size(1, 1), TabStop = false,
-            BackColor = Color.White, SizeMode = PictureBoxSizeMode.StretchImage
+            BackColor = settings.CanvasColor, SizeMode = PictureBoxSizeMode.StretchImage
         };
         canvasContextMenu = CreateCanvasContextMenu();
         canvasPictureBox.ContextMenuStrip = canvasContextMenu;
@@ -490,5 +556,18 @@ partial class Form1
     {
         Text = text, Margin = new Padding(3, 5, 3, 5)
     };
+
+    private CheckBox CreateTextStyleButton(string text, FontStyle style, string toolTip)
+    {
+        CheckBox button = new()
+        {
+            Appearance = Appearance.Button, Text = text, AutoSize = false, Size = new Size(42, 34),
+            TextAlign = ContentAlignment.MiddleCenter, Margin = new Padding(0, 3, 5, 3),
+            FlatStyle = FlatStyle.Flat, Tag = style, AccessibleName = toolTip
+        };
+        button.FlatAppearance.BorderColor = UiTheme.Border;
+        button.CheckedChanged += (_, _) => UpdateTextStyle();
+        return button;
+    }
 }
 

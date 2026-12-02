@@ -10,6 +10,7 @@ internal sealed class PendingShape
     public Point First { get; init; }
     public Point Second { get; init; }
     public int Width { get; set; }
+    public int Opacity { get; set; }
     public Color OutlineColor { get; set; }
     public Color FillColor { get; set; }
     public ShapeOutlineMode OutlineMode { get; set; }

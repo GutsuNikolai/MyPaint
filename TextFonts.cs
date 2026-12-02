@@ -109,11 +109,15 @@ internal sealed class TextFonts : IDisposable
         }
     }
 
-    public Font CreateFont(string name, float size)
+    public Font CreateFont(string name, float size, FontStyle requestedStyle = FontStyle.Regular)
     {
         FontFamily family = families.TryGetValue(name, out FontFamily? found) ? found : FontFamily.GenericSansSerif;
-        FontStyle style = new[] { FontStyle.Regular, FontStyle.Bold, FontStyle.Italic, FontStyle.Bold | FontStyle.Italic }
-            .First(family.IsStyleAvailable);
+        FontStyle decorations = requestedStyle & (FontStyle.Underline | FontStyle.Strikeout);
+        FontStyle requestedBase = requestedStyle & (FontStyle.Bold | FontStyle.Italic);
+        FontStyle baseStyle = new[] { requestedBase, FontStyle.Regular, FontStyle.Bold, FontStyle.Italic,
+                FontStyle.Bold | FontStyle.Italic }
+            .Distinct().First(family.IsStyleAvailable);
+        FontStyle style = baseStyle | decorations;
         return new Font(family, size, style, GraphicsUnit.Pixel);
     }
 

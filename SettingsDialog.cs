@@ -6,12 +6,15 @@ internal sealed class SettingsDialog : Form
     private readonly NumericUpDown widthInput;
     private readonly NumericUpDown heightInput;
     private readonly TextBox folderInput;
+    private readonly ColorSampleButton canvasColorButton;
+    private Color canvasColor;
     public event EventHandler? LoadFontRequested;
     public AppSettings SelectedSettings => new()
     {
         CanvasWidth = useWindowSize.Checked ? 0 : (int)widthInput.Value,
         CanvasHeight = useWindowSize.Checked ? 0 : (int)heightInput.Value,
-        SaveFolder = Path.GetFullPath(folderInput.Text.Trim())
+        SaveFolder = Path.GetFullPath(folderInput.Text.Trim()),
+        CanvasColorArgb = canvasColor.ToArgb()
     };
 
     public SettingsDialog(AppSettings settings, Size currentSize)
@@ -30,10 +33,10 @@ internal sealed class SettingsDialog : Form
 
         TableLayoutPanel layout = new()
         {
-            AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(20), ColumnCount = 3, RowCount = 7
+            AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(20), ColumnCount = 3, RowCount = 8
         };
         for (int i = 0; i < 3; i++) layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        for (int i = 0; i < 7; i++) layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        for (int i = 0; i < 8; i++) layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         useWindowSize = new CheckBox
         {
             Text = "Размер холста по окну", AutoSize = true, Checked = settings.CanvasWidth == 0
@@ -72,9 +75,22 @@ internal sealed class SettingsDialog : Form
             if (dialog.ShowDialog(this) == DialogResult.OK) folderInput.Text = dialog.SelectedPath;
         };
         layout.Controls.Add(browseButton, 2, 4);
+        canvasColor = settings.CanvasColor;
+        layout.Controls.Add(new Label { Text = "Цвет холста:", AutoSize = true, Margin = new Padding(3, 10, 8, 3) }, 0, 5);
+        canvasColorButton = new ColorSampleButton { Text = "Выбрать цвет", SampleColor = canvasColor, Margin = new Padding(3, 5, 3, 5) };
+        UiTheme.StyleButton(canvasColorButton);
+        canvasColorButton.Click += (_, _) =>
+        {
+            using ColorDialog dialog = new() { Color = canvasColor, FullOpen = true };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            canvasColor = dialog.Color;
+            canvasColorButton.SampleColor = canvasColor;
+        };
+        layout.Controls.Add(canvasColorButton, 1, 5);
+        layout.SetColumnSpan(canvasColorButton, 2);
         Button loadFontButton = CreateButton("Загрузить шрифт…");
         loadFontButton.Click += (_, _) => LoadFontRequested?.Invoke(this, EventArgs.Empty);
-        layout.Controls.Add(loadFontButton, 0, 5);
+        layout.Controls.Add(loadFontButton, 0, 6);
         layout.SetColumnSpan(loadFontButton, 3);
         FlowLayoutPanel buttons = new()
         {
@@ -98,7 +114,7 @@ internal sealed class SettingsDialog : Form
         Button cancelButton = CreateButton("Отмена");
         cancelButton.DialogResult = DialogResult.Cancel;
         buttons.Controls.AddRange(new Control[] { cancelButton, applyButton });
-        layout.Controls.Add(buttons, 0, 6);
+        layout.Controls.Add(buttons, 0, 7);
         layout.SetColumnSpan(buttons, 3);
         useWindowSize.CheckedChanged += (_, _) => UpdateSizeInputs();
         UpdateSizeInputs();

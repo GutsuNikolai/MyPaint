@@ -34,6 +34,8 @@ public partial class Form1 : Form, IMessageFilter
     private BrushStyle brushStyle = BrushStyle.Round;
     private ShapeOutlineMode shapeOutlineMode = ShapeOutlineMode.Solid;
     private ShapeFillMode shapeFillMode = ShapeFillMode.None;
+    private int shapeOutlineWidth = 3;
+    private int shapeOpacity = 100;
     private PendingShape? pendingShape;
     private int brushWidth = 3;
     private bool showPixelGrid;
@@ -74,6 +76,7 @@ public partial class Form1 : Form, IMessageFilter
     private Color textBackgroundColor = Color.White;
     private StringAlignment textHorizontalAlignment = StringAlignment.Near;
     private StringAlignment textVerticalAlignment = StringAlignment.Near;
+    private FontStyle textFontStyle = FontStyle.Regular;
     private Panel? inlineTextPanel;
     private bool textOptionsPositioned;
     private int lastDocumentNumber;
@@ -132,7 +135,7 @@ public partial class Form1 : Form, IMessageFilter
         Size size = GetNewCanvasSize();
         Bitmap bitmap = new(size.Width, size.Height, PixelFormat.Format32bppArgb);
         using Graphics graphics = Graphics.FromImage(bitmap);
-        graphics.Clear(Color.White);
+        graphics.Clear(settings.CanvasColor);
         return bitmap;
     }
 
@@ -376,7 +379,6 @@ public partial class Form1 : Form, IMessageFilter
         if (width == brushWidth) return;
         if (pendingShape == null) FinishDrawing();
         brushWidth = width;
-        if (pendingShape != null) pendingShape.Width = width;
         widthInput.Value = width;
         widthSlider.Value = width;
         UpdateStatus();
@@ -399,18 +401,29 @@ public partial class Form1 : Form, IMessageFilter
         pendingShape.FillColor = pendingShape.ColorsSwapped ? currentColor : secondaryColor;
         pendingShape.OutlineMode = shapeOutlineMode;
         pendingShape.FillMode = shapeFillMode;
-        pendingShape.Width = brushWidth;
+        pendingShape.Width = shapeOutlineWidth;
+        pendingShape.Opacity = shapeOpacity;
         canvasPictureBox.Invalidate();
+    }
+
+    private void UseCanvasColorAsSecondary()
+    {
+        secondaryColor = settings.CanvasColor;
+        UpdatePendingShapeOptions();
+        UpdateStatus();
     }
 
     private void SelectTool(ToolType tool)
     {
         FinishDrawing();
         currentTool = tool;
+        bool shapeTool = IsShapeTool(tool);
+        brushOptionsPanel.Visible = !shapeTool;
+        shapeOptionsPanel.Visible = shapeTool;
         ActiveControl = null;
         if (!currentDocument.Selection.IsEmpty)
         {
-            if (tool == ToolType.Eraser) PaintSelection(Color.White);
+            if (tool == ToolType.Eraser) PaintSelection(settings.CanvasColor);
             else if (tool == ToolType.Fill) PaintSelection(currentColor);
             else if (tool is not (ToolType.Selection or ToolType.Lasso)) ClearSelection();
         }
@@ -602,7 +615,7 @@ public partial class Form1 : Form, IMessageFilter
 
     private Pen CreateDrawingPen()
     {
-        return new Pen(currentTool == ToolType.Eraser ? Color.White : currentColor, brushWidth)
+        return new Pen(currentTool == ToolType.Eraser ? settings.CanvasColor : currentColor, brushWidth)
         {
             StartCap = LineCap.Round,
             EndCap = LineCap.Round,
@@ -730,7 +743,7 @@ public partial class Form1 : Form, IMessageFilter
         }
         if (currentTool == ToolType.Eraser && !currentDocument.Selection.IsEmpty)
         {
-            PaintSelection(Color.White);
+            PaintSelection(settings.CanvasColor);
             return;
         }
         if (currentTool is ToolType.Selection or ToolType.Lasso && IsPointInSelection(startPoint))
@@ -771,7 +784,7 @@ public partial class Form1 : Form, IMessageFilter
             if (currentTool == ToolType.Eraser)
             {
                 graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using Brush brush = new SolidBrush(Color.White);
+                using Brush brush = new SolidBrush(settings.CanvasColor);
                 graphics.FillEllipse(brush, startPoint.X - brushWidth / 2f,
                     startPoint.Y - brushWidth / 2f, brushWidth, brushWidth);
             }
@@ -899,12 +912,17 @@ public partial class Form1 : Form, IMessageFilter
                 using Graphics graphics = Graphics.FromImage(canvasBitmap);
                 if (currentDocument.SelectionPath != null)
                 {
-                    graphics.FillPath(Brushes.White, currentDocument.SelectionPath);
+                    using Brush background = new SolidBrush(settings.CanvasColor);
+                    graphics.FillPath(background, currentDocument.SelectionPath);
                     using Matrix matrix = new();
                     matrix.Translate(moveDestination.X - moveSource.X, moveDestination.Y - moveSource.Y);
                     currentDocument.SelectionPath.Transform(matrix);
                 }
-                else graphics.FillRectangle(Brushes.White, moveSource);
+                else
+                {
+                    using Brush background = new SolidBrush(settings.CanvasColor);
+                    graphics.FillRectangle(background, moveSource);
+                }
                 graphics.DrawImageUnscaled(movingBitmap, moveDestination.Location);
             }
             currentDocument.Selection = moveDestination;
@@ -933,7 +951,8 @@ public partial class Form1 : Form, IMessageFilter
             bool swapped = drawingMouseButton == MouseButtons.Right;
             pendingShape = new PendingShape
             {
-                Tool = currentTool, First = startPoint, Second = second, Width = brushWidth,
+                Tool = currentTool, First = startPoint, Second = second, Width = shapeOutlineWidth,
+                Opacity = shapeOpacity,
                 OutlineColor = swapped ? secondaryColor : currentColor,
                 FillColor = swapped ? currentColor : secondaryColor,
                 OutlineMode = shapeOutlineMode, FillMode = shapeFillMode, ColorsSwapped = swapped
@@ -955,7 +974,7 @@ public partial class Form1 : Form, IMessageFilter
         SaveUndoState();
         using Graphics graphics = Graphics.FromImage(canvasBitmap);
         DrawShape(graphics, shape.Tool, shape.First, shape.Second, shape.Width,
-            shape.OutlineColor, shape.FillColor, shape.OutlineMode, shape.FillMode);
+            shape.OutlineColor, shape.FillColor, shape.OutlineMode, shape.FillMode, shape.Opacity);
         canvasPictureBox.Invalidate();
         UpdateHistoryButtons();
     }
@@ -984,7 +1003,7 @@ public partial class Form1 : Form, IMessageFilter
         {
             DrawShape(graphics, pendingShape.Tool, pendingShape.First, pendingShape.Second,
                 pendingShape.Width, pendingShape.OutlineColor, pendingShape.FillColor,
-                pendingShape.OutlineMode, pendingShape.FillMode);
+                pendingShape.OutlineMode, pendingShape.FillMode, pendingShape.Opacity);
             Rectangle bounds = GetShapeBounds(pendingShape.First, pendingShape.Second);
             using Pen activeBorder = new(UiTheme.AccentBorder, 1 / ZoomFactor) { DashStyle = DashStyle.Dash };
             if (bounds.Width > 0 && bounds.Height > 0)
@@ -1000,8 +1019,9 @@ public partial class Form1 : Form, IMessageFilter
         }
         if (movingBitmap != null)
         {
-            if (currentDocument.SelectionPath != null) graphics.FillPath(Brushes.White, currentDocument.SelectionPath);
-            else graphics.FillRectangle(Brushes.White, moveSource);
+            using Brush background = new SolidBrush(settings.CanvasColor);
+            if (currentDocument.SelectionPath != null) graphics.FillPath(background, currentDocument.SelectionPath);
+            else graphics.FillRectangle(background, moveSource);
             graphics.DrawImageUnscaled(movingBitmap, moveDestination.Location);
         }
         if (pastedBitmap != null)
@@ -1077,7 +1097,7 @@ public partial class Form1 : Form, IMessageFilter
     {
         if (inlineTextEditor == null) return;
         Font? previous = inlineTextFont;
-        inlineTextFont = textFonts.CreateFont(textFontName, textFontSize * ZoomFactor);
+        inlineTextFont = textFonts.CreateFont(textFontName, textFontSize * ZoomFactor, textFontStyle);
         inlineTextEditor.Font = inlineTextFont;
         previous?.Dispose();
         UpdateInlineTextLayout();
@@ -1122,6 +1142,19 @@ public partial class Form1 : Form, IMessageFilter
     {
         textColorButton.SampleColor = textColor;
         textBackgroundButton.SampleColor = textBackgroundColor;
+    }
+
+    private void UpdateTextStyle()
+    {
+        textFontStyle = FontStyle.Regular;
+        if (textBoldButton.Checked) textFontStyle |= FontStyle.Bold;
+        if (textItalicButton.Checked) textFontStyle |= FontStyle.Italic;
+        if (textUnderlineButton.Checked) textFontStyle |= FontStyle.Underline;
+        if (textStrikeoutButton.Checked) textFontStyle |= FontStyle.Strikeout;
+        foreach (CheckBox button in new[] { textBoldButton, textItalicButton, textUnderlineButton, textStrikeoutButton })
+            button.BackColor = button.Checked ? UiTheme.Accent : UiTheme.Surface;
+        UpdateInlineTextFont();
+        inlineTextEditor?.Focus();
     }
 
     private void TextColor_Click(object? sender, EventArgs e)
@@ -1194,7 +1227,7 @@ public partial class Form1 : Form, IMessageFilter
             graphics.SetClip(inlineTextBounds);
             using Brush background = new SolidBrush(textBackgroundColor);
             graphics.FillRectangle(background, inlineTextBounds);
-            using Font font = textFonts.CreateFont(textFontName, textFontSize);
+            using Font font = textFonts.CreateFont(textFontName, textFontSize, textFontStyle);
             using Brush brush = new SolidBrush(textColor);
             RectangleF textArea = new(inlineTextBounds.X + 2, inlineTextBounds.Y + 2,
                 Math.Max(1, inlineTextBounds.Width - 4), Math.Max(1, inlineTextBounds.Height - 4));
@@ -1246,7 +1279,7 @@ public partial class Form1 : Form, IMessageFilter
     private void EraseSelection_Click(object? sender, EventArgs e)
     {
         FinishDrawing();
-        PaintSelection(Color.White);
+        PaintSelection(settings.CanvasColor);
     }
 
     private void DrawShape(Graphics graphics, Point first, Point second)
@@ -1254,15 +1287,19 @@ public partial class Form1 : Form, IMessageFilter
         if (constrainShape && IsShapeTool(currentTool))
             second = ConstrainShapePoint(first, second);
         bool swapped = drawingMouseButton == MouseButtons.Right;
-        DrawShape(graphics, currentTool, first, second, brushWidth,
+        DrawShape(graphics, currentTool, first, second, shapeOutlineWidth,
             swapped ? secondaryColor : currentColor, swapped ? currentColor : secondaryColor,
-            shapeOutlineMode, shapeFillMode);
+            shapeOutlineMode, shapeFillMode, shapeOpacity);
     }
 
     private static void DrawShape(Graphics graphics, ToolType tool, Point first, Point second,
-        int width, Color outlineColor, Color fillColor, ShapeOutlineMode outlineMode, ShapeFillMode fillMode)
+        int width, Color outlineColor, Color fillColor, ShapeOutlineMode outlineMode, ShapeFillMode fillMode,
+        int opacity)
     {
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        int alpha = Math.Clamp((int)Math.Round(255 * opacity / 100d), 0, 255);
+        outlineColor = Color.FromArgb(alpha, outlineColor);
+        fillColor = Color.FromArgb(alpha, fillColor);
         using Pen pen = new(outlineColor, width)
         {
             StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round
@@ -1538,7 +1575,7 @@ public partial class Form1 : Form, IMessageFilter
             {
                 resized = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppArgb);
                 using Graphics graphics = Graphics.FromImage(resized);
-                graphics.Clear(Color.White);
+                graphics.Clear(newSettings.CanvasColor);
                 graphics.DrawImageUnscaled(canvasBitmap, Point.Empty);
             }
             Directory.CreateDirectory(newSettings.SaveFolder);
@@ -1550,6 +1587,9 @@ public partial class Form1 : Form, IMessageFilter
                 resized = null;
             }
             settings = newSettings;
+            canvasPictureBox.BackColor = settings.CanvasColor;
+            canvasColorToSecondaryButton.SampleColor = settings.CanvasColor;
+            canvasColorToSecondaryButton.Invalidate();
         }
         finally { resized?.Dispose(); }
     }
@@ -1562,7 +1602,7 @@ public partial class Form1 : Form, IMessageFilter
         SaveUndoState();
         ClearSelection();
         using Graphics graphics = Graphics.FromImage(canvasBitmap);
-        graphics.Clear(Color.White);
+        graphics.Clear(settings.CanvasColor);
         canvasPictureBox.Invalidate();
     }
 
@@ -1591,7 +1631,7 @@ public partial class Form1 : Form, IMessageFilter
                 Size canvasSize = GetNewCanvasSize();
                 loadedCanvas = new Bitmap(canvasSize.Width, canvasSize.Height, PixelFormat.Format32bppArgb);
                 using Graphics graphics = Graphics.FromImage(loadedCanvas);
-                graphics.Clear(Color.White);
+                graphics.Clear(settings.CanvasColor);
                 graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 float scale = Math.Min((float)loadedCanvas.Width / image.Width, (float)loadedCanvas.Height / image.Height);
                 int width = Math.Max(1, (int)(image.Width * scale));

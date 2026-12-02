@@ -50,7 +50,7 @@ public partial class Form1
         Bitmap cropped = new(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb);
         using (Graphics graphics = Graphics.FromImage(cropped))
         {
-            graphics.Clear(Color.White);
+            graphics.Clear(settings.CanvasColor);
             graphics.TranslateTransform(-bounds.X, -bounds.Y);
             if (currentDocument.SelectionPath != null) graphics.SetClip(currentDocument.SelectionPath);
             graphics.DrawImageUnscaled(canvasBitmap, Point.Empty);

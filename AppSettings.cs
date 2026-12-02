@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Paint;
 
@@ -7,6 +8,9 @@ internal sealed class AppSettings
     // Zero means that new canvases use the available window area.
     public int CanvasWidth { get; set; }
     public int CanvasHeight { get; set; }
+    public int CanvasColorArgb { get; set; } = Color.White.ToArgb();
+    [JsonIgnore]
+    public Color CanvasColor => Color.FromArgb(CanvasColorArgb);
     public static string AppFolder => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "mypaint");
     public static string DrawingsFolder => Path.Combine(AppFolder, "drawings");

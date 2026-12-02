@@ -13,7 +13,7 @@ public partial class Form1
         Bitmap resized = new(size.Width, size.Height, PixelFormat.Format32bppArgb);
         using (Graphics graphics = Graphics.FromImage(resized))
         {
-            graphics.Clear(Color.White);
+            graphics.Clear(settings.CanvasColor);
             graphics.DrawImageUnscaled(canvasBitmap, Point.Empty);
         }
         if (saveUndo) SaveUndoState();
@@ -61,7 +61,7 @@ public partial class Form1
         Bitmap preview = new(width, height, PixelFormat.Format32bppArgb);
         using (Graphics graphics = Graphics.FromImage(preview))
         {
-            graphics.Clear(Color.White);
+            graphics.Clear(settings.CanvasColor);
             graphics.DrawImageUnscaled(canvasBitmap, Point.Empty);
         }
         canvasResizePreviewBitmap?.Dispose();

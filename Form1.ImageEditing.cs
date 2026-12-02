@@ -124,7 +124,7 @@ public partial class Form1
         {
             using Bitmap image = CopySelectedPixels(bounds);
             PutBitmapOnClipboard(image);
-            if (cut) PaintSelection(Color.White);
+            if (cut) PaintSelection(settings.CanvasColor);
         }
         catch (ExternalException exception)
         {
@@ -438,8 +438,9 @@ public partial class Form1
             Rectangle destination = new(ClampImageLocation(selection.Location, fitted.Size), fitted.Size);
             SaveUndoState();
             using Graphics graphics = Graphics.FromImage(canvasBitmap);
-            if (currentDocument.SelectionPath != null) graphics.FillPath(Brushes.White, currentDocument.SelectionPath);
-            else graphics.FillRectangle(Brushes.White, selection);
+            using Brush background = new SolidBrush(settings.CanvasColor);
+            if (currentDocument.SelectionPath != null) graphics.FillPath(background, currentDocument.SelectionPath);
+            else graphics.FillRectangle(background, selection);
             graphics.DrawImageUnscaled(fitted, destination.Location);
             currentDocument.SelectionPath?.Dispose();
             currentDocument.SelectionPath = null;
