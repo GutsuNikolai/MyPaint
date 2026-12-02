@@ -110,6 +110,7 @@ internal sealed class ColorPaletteButton : Button
 {
     public Color PaletteColor { get; }
     public bool IsSelected { get; set; }
+    public bool IsSecondarySelected { get; set; }
 
     public ColorPaletteButton(Color color)
     {
@@ -129,6 +130,11 @@ internal sealed class ColorPaletteButton : Button
         {
             using Pen selected = new(UiTheme.AccentBorder, 2);
             e.Graphics.DrawRectangle(selected, 0, 0, Width - 1, Height - 1);
+        }
+        if (IsSecondarySelected)
+        {
+            using Pen secondary = new(Color.DodgerBlue, 2) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot };
+            e.Graphics.DrawRectangle(secondary, 2, 2, Width - 5, Height - 5);
         }
         using Brush brush = new SolidBrush(PaletteColor);
         e.Graphics.FillRectangle(brush, bounds);

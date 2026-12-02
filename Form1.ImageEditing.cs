@@ -23,8 +23,14 @@ public partial class Form1
         ToolStripMenuItem delete = new("Delete", null, DeleteCanvasContent) { ShortcutKeyDisplayString = "Del" };
         ToolStripMenuItem crop = new("Crop inserted image", null, BeginPasteCrop);
         menu.Items.AddRange(new ToolStripItem[] { cut, copy, paste, delete, new ToolStripSeparator(), crop });
-        menu.Opening += (_, _) =>
+        menu.Opening += (_, e) =>
         {
+            if (suppressNextCanvasContextMenu)
+            {
+                suppressNextCanvasContextMenu = false;
+                e.Cancel = true;
+                return;
+            }
             bool hasContent = pastedBitmap != null || !currentDocument.Selection.IsEmpty;
             cut.Enabled = copy.Enabled = delete.Enabled = hasContent;
             crop.Enabled = pastedBitmap != null;

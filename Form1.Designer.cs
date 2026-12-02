@@ -11,6 +11,9 @@ partial class Form1
     private readonly Dictionary<ToolType, Button> shapeButtons = new();
     private ToolStripMenuItem gridMenuItem = null!;
     private ColorSampleButton colorButton = null!;
+    private ColorSampleButton secondaryColorButton = null!;
+    private ComboBox outlineModeComboBox = null!;
+    private ComboBox fillModeComboBox = null!;
     private FlowLayoutPanel palettePanel = null!;
     private ToolStripButton undoButton = null!;
     private ToolStripButton redoButton = null!;
@@ -218,6 +221,31 @@ partial class Form1
             toolButtons.Add(tool, button);
             toolbar.Items.Add(button);
         }
+        ToolStripDropDownButton brushesButton = new("Кисти", ToolIcons.Create("Pencil"))
+        {
+            DisplayStyle = ToolStripItemDisplayStyle.ImageAndText,
+            AutoSize = false, Size = new Size(104, 40), ToolTipText = "Выбрать кисть", AutoToolTip = false
+        };
+        toolbarImages.Add(brushesButton.Image!);
+        foreach (BrushStyle style in Enum.GetValues<BrushStyle>())
+        {
+            string captionText = style switch
+            {
+                BrushStyle.Round => "Обычная",
+                BrushStyle.Calligraphy => "Каллиграфия",
+                BrushStyle.Marker => "Маркер",
+                BrushStyle.Airbrush => "Аэрограф",
+                BrushStyle.Crayon => "Мелок",
+                _ => style.ToString()
+            };
+            brushesButton.DropDownItems.Add(captionText, null, (_, _) =>
+            {
+                brushStyle = style;
+                brushesButton.Text = captionText;
+                SelectTool(ToolType.Pencil);
+            });
+        }
+        toolbar.Items.Add(brushesButton);
         undoButton = CreateToolbarButton("Undo", "Undo", "Ctrl+Z");
         undoButton.Click += Undo_Click;
         redoButton = CreateToolbarButton("Redo", "Redo", "Ctrl+Y");
@@ -261,10 +289,30 @@ partial class Form1
         widthSlider.ValueChanged += (_, _) => SetBrushWidth(widthSlider.Value);
         colorButton = new ColorSampleButton
         {
-            Text = "Color", Margin = new Padding(20, 0, 0, 0)
+            Text = "Color 1", Margin = new Padding(20, 0, 0, 0)
         };
         UiTheme.StyleButton(colorButton);
         colorButton.Click += Color_Click;
+        secondaryColorButton = new ColorSampleButton
+        {
+            Text = "Color 2", Margin = new Padding(6, 0, 0, 0)
+        };
+        UiTheme.StyleButton(secondaryColorButton);
+        secondaryColorButton.Click += Color_Click;
+        outlineModeComboBox = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, Width = 92, Margin = new Padding(12, 4, 0, 0)
+        };
+        outlineModeComboBox.Items.AddRange(new object[] { "Контур", "Без контура" });
+        outlineModeComboBox.SelectedIndex = 0;
+        outlineModeComboBox.SelectedIndexChanged += (_, _) => UpdateShapeOptions();
+        fillModeComboBox = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, Width = 92, Margin = new Padding(6, 4, 0, 0)
+        };
+        fillModeComboBox.Items.AddRange(new object[] { "Без заливки", "Заливка" });
+        fillModeComboBox.SelectedIndex = 0;
+        fillModeComboBox.SelectedIndexChanged += (_, _) => UpdateShapeOptions();
         palettePanel = new FlowLayoutPanel
         {
             AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
@@ -274,7 +322,13 @@ partial class Form1
         foreach (Color color in new[] { Color.Black, Color.White, Color.Red, Color.Blue, Color.Green, Color.Yellow, Color.Orange })
         {
             ColorPaletteButton colorButtonItem = new(color);
-            colorButtonItem.Click += (_, _) => { currentColor = colorButtonItem.PaletteColor; UpdateStatus(); };
+            colorButtonItem.MouseDown += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Right) secondaryColor = colorButtonItem.PaletteColor;
+                else currentColor = colorButtonItem.PaletteColor;
+                UpdatePendingShapeOptions();
+                UpdateStatus();
+            };
             palettePanel.Controls.Add(colorButtonItem);
         }
         textFontSizeLabel = new()
@@ -347,7 +401,8 @@ partial class Form1
         textOptionsWindow = new TextOptionsForm(textOptionsPanel, ProcessTextOptionsKey);
         widthPanel.Controls.AddRange(new Control[]
         {
-            caption, widthInput, widthSlider, widthLabel, colorButton, palettePanel
+            caption, widthInput, widthSlider, widthLabel, colorButton, secondaryColorButton,
+            palettePanel, outlineModeComboBox, fillModeComboBox
         });
 
         canvasPanel = new()
@@ -386,7 +441,7 @@ partial class Form1
                     return;
                 }
                 if (pastedBitmap != null) isDraggingPaste = false;
-                else FinishDrawing();
+                else if (isDrawing) FinishDrawing();
             }
         };
         canvasPictureBox.MouseLeave += (_, _) =>
