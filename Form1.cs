@@ -49,6 +49,12 @@ public partial class Form1 : Form, IMessageFilter
     private Point pasteDragStartPoint;
     private bool isCroppingPaste;
     private Rectangle pasteCropBounds;
+    private Bitmap? pasteOriginalCanvasBitmap;
+    private long pasteOriginalVersion;
+    private CanvasResizeMode canvasResizeMode;
+    private Size canvasResizeStartSize;
+    private Size canvasResizePreviewSize;
+    private Bitmap? canvasResizePreviewBitmap;
     private bool constrainShape;
     private TextBox? inlineTextEditor;
     private Font? inlineTextFont;
@@ -573,6 +579,7 @@ public partial class Form1 : Form, IMessageFilter
     {
         if (e.Button != MouseButtons.Left || isDrawing || isPanning) return;
         if (sender == canvasPanel && currentTool != ToolType.Mouse) return;
+        if (sender == canvasPictureBox && pastedBitmap == null && BeginCanvasResize(e.Location)) return;
         if (pastedBitmap != null)
         {
             Point point = ClampPoint(ToCanvasPoint(e.Location));
@@ -675,6 +682,11 @@ public partial class Form1 : Form, IMessageFilter
 
     private void Canvas_MouseMove(object? sender, MouseEventArgs e)
     {
+        if (canvasResizeMode != CanvasResizeMode.None)
+        {
+            UpdateCanvasResize(e.Location);
+            return;
+        }
         if (isPanning)
         {
             UpdateCanvasPan(sender, e);
@@ -700,6 +712,13 @@ public partial class Form1 : Form, IMessageFilter
         }
         if (!isDrawing)
         {
+            CanvasResizeMode resizeHandle = HitTestCanvasResizeHandle(e.Location);
+            if (resizeHandle != CanvasResizeMode.None)
+            {
+                canvasPictureBox.Cursor = resizeHandle == CanvasResizeMode.Both
+                    ? Cursors.SizeNWSE : resizeHandle == CanvasResizeMode.Width ? Cursors.SizeWE : Cursors.SizeNS;
+                return;
+            }
             if (currentTool is ToolType.Selection or ToolType.Lasso)
                 canvasPictureBox.Cursor = IsPointInSelection(canvasPoint) ? Cursors.SizeAll : Cursors.Cross;
             if (currentTool is ToolType.Pencil or ToolType.Eraser) canvasPictureBox.Invalidate();
@@ -730,6 +749,12 @@ public partial class Form1 : Form, IMessageFilter
 
     private void Canvas_MouseUp(object? sender, MouseEventArgs e)
     {
+        if (e.Button == MouseButtons.Left && canvasResizeMode != CanvasResizeMode.None)
+        {
+            UpdateCanvasResize(e.Location);
+            FinishCanvasResize();
+            return;
+        }
         if (e.Button == MouseButtons.Left && isDraggingPaste)
         {
             Canvas_MouseMove(sender, e);
@@ -814,6 +839,7 @@ public partial class Form1 : Form, IMessageFilter
         try
         {
             e.Graphics.ScaleTransform(ZoomFactor, ZoomFactor);
+            DrawCanvasResizeHandles(e.Graphics);
             DrawCanvasPreview(e.Graphics);
             DrawBrushPreview(e.Graphics);
         }
@@ -1225,7 +1251,12 @@ public partial class Form1 : Form, IMessageFilter
 
     private void SaveUndoState()
     {
-        PushHistory(undoStack, currentDocument.UndoVersions, (Bitmap)canvasBitmap.Clone(), currentDocument.CurrentVersion);
+        RegisterUndoBitmap((Bitmap)canvasBitmap.Clone(), currentDocument.CurrentVersion);
+    }
+
+    private void RegisterUndoBitmap(Bitmap bitmap, long version)
+    {
+        PushHistory(undoStack, currentDocument.UndoVersions, bitmap, version);
         DisposeHistory(redoStack);
         currentDocument.RedoVersions.Clear();
         currentDocument.CurrentVersion = ++currentDocument.LastVersion;

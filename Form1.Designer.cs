@@ -57,6 +57,10 @@ partial class Form1
             movingBitmap = null;
             pastedBitmap?.Dispose();
             pastedBitmap = null;
+            pasteOriginalCanvasBitmap?.Dispose();
+            pasteOriginalCanvasBitmap = null;
+            canvasResizePreviewBitmap?.Dispose();
+            canvasResizePreviewBitmap = null;
             if (canvasPictureBox != null) canvasPictureBox.Image = null;
             foreach (DrawingDocument document in documents) document.Dispose();
             documents.Clear();
@@ -376,6 +380,11 @@ partial class Form1
         {
             if (!canvasPictureBox.Capture && !isPanning)
             {
+                if (canvasResizeMode != CanvasResizeMode.None)
+                {
+                    CancelCanvasResize();
+                    return;
+                }
                 if (pastedBitmap != null) isDraggingPaste = false;
                 else FinishDrawing();
             }
